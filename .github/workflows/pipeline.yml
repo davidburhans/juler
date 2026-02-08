@@ -1,0 +1,80 @@
+name: Pipeline
+
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+
+      - name: Install dependencies (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev
+
+      - name: Run tests
+        run: go test -v ./...
+
+  release:
+    name: Build and Release
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+
+      - name: Install dependencies (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev
+
+      - name: Install fyne-cross
+        run: go install github.com/fyne-io/fyne-cross@latest
+
+      - name: Build Windows (x64 and ARM64)
+        run: |
+          fyne-cross windows -arch amd64,arm64 ./cmd/juler
+
+      - name: Build Linux (x64 and ARM64)
+        run: |
+          fyne-cross linux -arch amd64,arm64 ./cmd/juler
+
+      - name: Build macOS (x64 and ARM64)
+        run: |
+          fyne-cross darwin -arch amd64,arm64 ./cmd/juler
+
+      - name: List built binaries
+        run: ls -R fyne-cross/bin
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            fyne-cross/bin/windows-amd64/juler.exe
+            fyne-cross/bin/windows-arm64/juler.exe
+            fyne-cross/bin/linux-amd64/juler
+            fyne-cross/bin/linux-arm64/juler
+            fyne-cross/bin/darwin-amd64/juler
+            fyne-cross/bin/darwin-arm64/juler
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
